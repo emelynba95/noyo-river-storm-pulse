@@ -1,0 +1,21 @@
+# Noyo River Storm Pulse Project
+
+# Original uncompressed historical dataset
+/data/inputs/Noyo_Full_Continuous_Discharge_Cleaned.csv
+
+# Redundant script archive
+/R.zip
+
+# Regenerable animation frames
+/outputs/animation_frames/
+
+# R and RStudio temporary files
+.Rhistory
+.RData
+.Ruserdata
+.Rproj.user/
+
+# Operating system temporary files
+.DS_Store
+Thumbs.db
+desktop.ini

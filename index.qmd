@@ -1,0 +1,1054 @@
+
+---
+title: "Storm Pulse Through a Synthetic Stream Network"
+subtitle: "Noyo River Watershed | Graduate Advanced Hydrology GIS Project"
+author:
+  - name: "Emelyn Balbuena"
+    affiliation: "San Diego State University, Department of Geography"
+date: "2026-12-10"
+format:
+  html:
+    theme: darkly
+    embed-resources: true
+    toc: true
+    toc-depth: 3
+    toc-location: left
+    number-sections: true
+    code-fold: true
+    code-summary: "Show R code"
+    fig-align: center
+execute:
+  echo: true
+  warning: false
+  message: false
+---
+
+```{=html}
+<style>
+body {
+  background-color: #091321;
+  color: #F4F8FC;
+  line-height: 1.75;
+}
+h1, h2, h3 {
+  color: #F4F8FC;
+  font-weight: 650;
+}
+h2 {
+  border-bottom: 1px solid #2B4156;
+  padding-bottom: 10px;
+}
+a {
+  color: #24D6CC;
+}
+.subtitle {
+  color: #24D6CC;
+}
+.caption, .figure-caption, figcaption {
+  color: #DCE8F2 !important;
+}
+table {
+  color: #F4F8FC;
+}
+thead {
+  background-color: #18394A;
+}
+blockquote {
+  border-left: 4px solid #24D6CC;
+  background-color: #101F30;
+  padding: 15px;
+}
+pre, code {
+  color: #DCE8F2;
+}
+#TOC {
+  font-size: 0.92rem;
+}
+details.code-fold > summary {
+  color: #9EB5C9 !important;
+  font-weight: 500;
+}
+details.code-fold > summary:hover {
+  color: #24D6CC !important;
+}
+</style>
+```
+
+```{r}
+#| label: setup
+
+library(readr)
+library(dplyr)
+library(knitr)
+library(sf)
+
+metrics <- read_csv(
+  "outputs/metrics.csv",
+  col_types = cols(.default = col_character())
+)
+
+event <- read_csv(
+  "data/Noyo_2010_Effective_Precipitation.csv",
+  show_col_types = FALSE
+)
+
+reaches <- st_read(
+  "data/Noyo_Final_Project.gpkg",
+  layer = "Noyo_Final_Reaches_Corrected",
+  quiet = TRUE
+)
+
+gage <- st_read(
+  "data/Noyo_Final_Project.gpkg",
+  layer = "Noyo_Gage_Outlet_Point",
+  quiet = TRUE
+)
+
+order1 <- read_csv(
+  "outputs/Noyo_First_Order_Final_Decline.csv",
+  show_col_types = FALSE
+)
+
+get_metric <- function(name) {
+  result <- metrics$value[metrics$metric == name]
+  stopifnot(length(result) == 1)
+  result
+}
+
+get_number <- function(name) {
+  as.numeric(get_metric(name))
+}
+
+fmt <- function(name, digits = 2) {
+  formatC(
+    get_number(name),
+    format = "f",
+    digits = digits,
+    big.mark = ","
+  )
+}
+
+stopifnot(
+  nrow(metrics) == 91,
+  nrow(event) == 297,
+  nrow(reaches) == 2737,
+  nrow(gage) == 1,
+  st_crs(reaches)$epsg == 26910,
+  !anyNA(event$precip_mm),
+  !anyNA(event$discharge_m3s),
+  all(event$effective_precip_mm >= 0),
+  all(event$effective_precip_mm <= event$precip_mm)
+)
+```
+
+# Abstract {.unnumbered}
+
+This project examines the hydrological response of the Noyo River watershed in northern California during a major precipitation event in January 2010. A geomorphically calibrated stream network derived from a 1-meter digital elevation model was combined with historical precipitation and observed discharge data to develop a reproducible, one-dimensional storm pulse visualization.
+
+The selected storm produced `r fmt("total_precipitation_mm", 1)` mm of precipitation and a peak observed discharge of `r fmt("peak_observed_discharge_m3s")` m³/s. Straight-line baseflow separation yielded an estimated storm runoff coefficient of `r fmt("runoff_percent")`%, with a rainfall centroid-to-peak discharge lag of `r fmt("centroid_to_peak_lag")` hours.
+
+The synthetic stream network contains `r fmt("total_reaches", 0)` directed reaches classified into six Strahler stream orders. A length-based routing model was used to translate a common effective-precipitation signal through the network, illustrating progressive downstream arrival and the decline of the storm signal within first-order tributaries.
+
+The resulting animation integrates the routed storm pulse, observed discharge hydrograph, and hourly precipitation within a synchronized temporal framework. The model represents relative storm pulse timing rather than physical water velocity, measured reach-scale discharge, or flood inundation.
+
+**Keywords:** Watershed hydrology, GIS, Noyo River, Strahler stream order, effective precipitation, storm pulse routing, hydrograph analysis.
+
+# Introduction
+
+Understanding how watersheds respond to precipitation is an important component of hydrological analysis. The timing and magnitude of a discharge response are influenced by precipitation characteristics, antecedent watershed conditions, drainage network organization, and water storage within the basin.
+
+The objective of this project was to integrate GIS-derived stream network characteristics with historical hydrological observations to visualize the progression of a major storm signal through the Noyo River watershed.
+
+The project combines spatial analysis conducted in ArcGIS Pro with hydrological calculations, network routing, scientific visualization, and animation developed in RStudio.
+
+The primary objectives were to:
+
+- Identify a major precipitation event with complete hydrological observations.
+- Construct and verify a directed stream network upstream of the discharge gage.
+- Estimate effective precipitation using an event-specific runoff coefficient.
+- Implement a transparent, length-based synthetic routing model.
+- Synchronize the routed pulse with observed discharge and hourly precipitation.
+- Quantify the decline and eventual inactivity of first-order stream reaches.
+
+# Study area
+
+The study area is the Noyo River watershed upstream of USGS streamgage 11468500 near Fort Bragg, Mendocino County, California.
+
+The watershed was delineated using the discharge gage as the outlet. The analysis treats the entire contributing watershed as one basin rather than dividing it into independently modeled subbasins.
+
+The delineated basin covers approximately `r fmt("watershed_area_km2")` km². All spatial network calculations were conducted using NAD83 / UTM Zone 10N (EPSG:26910), a projected coordinate reference system with horizontal units in meters.
+
+```{r}
+#| label: tbl-study-area
+#| tbl-cap: "Study area and spatial data characteristics."
+
+study_table <- tibble(
+  Characteristic = c(
+    "Watershed",
+    "USGS streamgage",
+    "Watershed area",
+    "Coordinate reference system",
+    "DEM resolution"
+  ),
+  Value = c(
+    get_metric("watershed_name"),
+    get_metric("usgs_gage"),
+    paste(fmt("watershed_area_km2"), "km²"),
+    get_metric("coordinate_reference_system"),
+    paste(fmt("dem_resolution", 0), "m")
+  )
+)
+
+kable(study_table)
+```
+
+# Storm selection and hydrological data
+
+## Historical event identification
+
+The selected storm was identified through a historical precipitation-event analysis covering the overlapping precipitation and discharge record from 1987 through 2026.
+
+Independent precipitation events were separated using a minimum 12-hour dry interval. A total of `r fmt("historical_event_count", 0)` precipitation events were identified and ranked according to total precipitation.
+
+For the final animation, an additional completeness criterion was applied. The selected event was required to have uninterrupted discharge observations, a calculable runoff ratio, and an analysis window without truncation of the prescribed post-rainfall recession period.
+
+The January 2010 storm ranked fifth by total precipitation. It was selected because it was the only event among the five highest-ranked precipitation events that satisfied all of these additional criteria.
+
+This stricter selection criterion allowed the storm response and prescribed recession period to be represented without discharge-data interruptions.
+
+## Selected precipitation event
+
+The selected event began on January 17, 2010, at 00:00 UTC and ended on January 26, 2010, at 09:00 UTC.
+
+The precipitation event lasted 225 hours. The hydrological analysis window was extended by 72 hours following the end of precipitation, ending on January 29, 2010, at 09:00 UTC.
+
+```{r}
+#| label: tbl-storm
+#| tbl-cap: "Selected storm and data completeness."
+
+storm_table <- tibble(
+  Characteristic = c(
+    "Event identification number",
+    "Historical precipitation rank",
+    "Rainfall start (UTC)",
+    "Rainfall end (UTC)",
+    "Rainfall duration",
+    "Analysis end (UTC)",
+    "Analysis duration",
+    "Original discharge observations",
+    "Synchronized hourly records",
+    "Missing hourly precipitation records",
+    "Missing hourly discharge records",
+    "Discharge gaps exceeding 30 minutes",
+    "Recession window truncated"
+  ),
+  Value = c(
+    get_metric("event_id"),
+    get_metric("precipitation_rank"),
+    get_metric("rainfall_start"),
+    get_metric("rainfall_end"),
+    paste(fmt("storm_duration", 0), "hours"),
+    get_metric("analysis_end"),
+    paste(fmt("analysis_duration", 0), "hours"),
+    fmt("discharge_observations", 0),
+    fmt("hourly_records", 0),
+    fmt("missing_hourly_precipitation", 0),
+    fmt("missing_hourly_discharge", 0),
+    fmt("discharge_gaps_over_30_min", 0),
+    get_metric("recession_truncated")
+  )
+)
+
+kable(storm_table)
+```
+
+## Precipitation data
+
+Hourly historical precipitation was obtained from Open-Meteo at the geographic location of the USGS discharge gage.
+
+Precipitation was retained in millimeters for the final analysis. Because the precipitation series represents one location rather than a spatially distributed watershed average, it was treated as a proxy for basin-average precipitation.
+
+All timestamps were standardized to Coordinated Universal Time (UTC). Hourly precipitation values were associated with their corresponding accumulation intervals.
+
+## Discharge data
+
+Continuous discharge observations were obtained from USGS streamgage 11468500 at approximately 15-minute intervals.
+
+Original discharge measurements were converted from cubic feet per second to cubic meters per second using:
+
+$$
+Q_{m^3/s} = Q_{ft^3/s} \times 0.028316846592
+$$
+
+The original discharge observations were retained for event-volume integration, peak discharge identification, and lag calculations.
+
+Hourly mean discharge values were calculated separately to synchronize the discharge hydrograph with the hourly precipitation and synthetic routing model.
+
+The synchronized event dataset contains 297 hourly records with no missing precipitation or discharge values.
+
+# Synthetic stream network
+
+## DEM-based network preparation
+
+A 1-meter digital elevation model was prepared in ArcGIS Pro using mosaicking and watershed extraction procedures.
+
+The hydrological processing workflow included depression filling, D8 flow direction, flow accumulation, and stream extraction.
+
+Ten geomorphic reference locations were used to identify representative flow accumulation values associated with channel initiation. Their mean flow accumulation value of 55,900 cells was used as the calibrated stream extraction threshold.
+
+The resulting stream raster was classified using Strahler stream order and converted to vector stream reaches.
+
+## Reach attributes
+
+Each stream reach was assigned a unique identifier and directed network connectivity attributes.
+
+```{r}
+#| label: tbl-network-fields
+#| tbl-cap: "Required stream network attributes."
+
+field_table <- tibble(
+  Field = c(
+    "reach_id",
+    "from_node",
+    "to_node",
+    "strahler_order",
+    "length_m",
+    "elev_up_m",
+    "elev_dn_m",
+    "slope_dec",
+    "slope_pct"
+  ),
+  Description = c(
+    "Unique stream reach identifier",
+    "Upstream network node",
+    "Downstream network node",
+    "Strahler stream order",
+    "Planar reach length in meters",
+    "Upstream endpoint elevation in meters",
+    "Downstream endpoint elevation in meters",
+    "Directed reach slope as a decimal",
+    "Directed reach slope as a percentage"
+  )
+)
+
+kable(field_table)
+```
+
+Reach lengths were calculated from the projected polyline geometry. Upstream and downstream endpoint elevations were sampled from the filled DEM.
+
+Directed reach slope was calculated as:
+
+$$
+S_r = \frac{z_{up,r}-z_{dn,r}}{L_r}
+$$
+
+Percentage slope was calculated as:
+
+$$
+S_{r,\%} = 100S_r
+$$
+
+The final network contained no negative slopes. Twenty reaches had zero calculated slope and were retained without imposing an artificial minimum slope.
+
+Slope was documented as a network characteristic but was not used to determine travel time in the synthetic routing model.
+
+## Outlet correction and network connectivity
+
+The original extracted outlet reach extended downstream of the snapped discharge-gage location.
+
+Reach 1481 was split at the snapped gage location, and approximately 231.21 meters of downstream channel were removed. The retained reach was approximately 62.41 meters long.
+
+The corrected outlet elevation, reach length, and slope were recalculated. The original reach identifier and directed node relationships were preserved.
+
+Spatial verification confirmed that the downstream endpoint of the corrected outlet reach coincided with the snapped gage point, with a calculated separation of zero meters.
+
+Network topology verification identified:
+
+- One connected network component.
+- One terminal outlet node.
+- No directed cycles.
+- No self-connected reaches.
+- No split-flow nodes.
+- Connectivity from every reach to the discharge-gage outlet.
+
+## Network characteristics
+
+```{r}
+#| label: tbl-network
+#| tbl-cap: "Verified stream network characteristics."
+
+network_table <- tibble(
+  Characteristic = c(
+    "Total directed reaches",
+    "Total network nodes",
+    "Strahler order range",
+    "Total network length",
+    "Minimum reach length",
+    "Maximum reach length",
+    "Mean reach length",
+    "Minimum reach slope",
+    "Maximum reach slope",
+    "Mean reach slope",
+    "Flat reaches",
+    "Negative slopes",
+    "Drainage density",
+    "Headwater reaches",
+    "Outlet reach ID"
+  ),
+  Value = c(
+    fmt("total_reaches", 0),
+    fmt("total_nodes", 0),
+    "1–6",
+    paste(fmt("total_network_length"), "km"),
+    paste(fmt("minimum_reach_length"), "m"),
+    paste(fmt("maximum_reach_length"), "m"),
+    paste(fmt("mean_reach_length"), "m"),
+    paste0(fmt("minimum_slope"), "%"),
+    paste0(fmt("maximum_slope"), "%"),
+    paste0(fmt("mean_slope"), "%"),
+    fmt("flat_reaches", 0),
+    fmt("negative_slopes", 0),
+    paste(fmt("drainage_density"), "km/km²"),
+    fmt("headwater_reaches", 0),
+    get_metric("outlet_reach_id")
+  )
+)
+
+kable(network_table)
+```
+
+```{r}
+#| label: fig-network
+#| fig-cap: "Geomorphically calibrated Noyo River stream network. Stream color and line thickness distinguish Strahler orders 1–6. The amber point identifies the corrected discharge-gage outlet."
+#| out-width: "100%"
+
+knitr::include_graphics(
+  "figures/Figure_01_Stream_Network.png"
+)
+```
+
+The final stream network contains approximately 798.12 km of extracted channels distributed across 2,737 directed reaches. First-order streams represent approximately half of the total reach count.
+
+# Hydrological analysis
+
+## Observed discharge and rainfall-to-discharge lag
+
+The rainfall centroid was calculated as the precipitation-weighted mean time of the storm:
+
+$$
+t_c = \frac{\sum_i P_i t_i}{\sum_i P_i}
+$$
+
+where:
+
+- $P_i$ is precipitation during hourly interval $i$.
+- $t_i$ is the corresponding precipitation time.
+- $t_c$ is the rainfall centroid.
+
+The rainfall centroid occurred on January 21, 2010, at approximately 04:36 UTC.
+
+The maximum observed discharge occurred on January 26, 2010, at 09:45 UTC, reaching 2,950 ft³/s, equivalent to approximately 83.53 m³/s.
+
+The rainfall centroid-to-peak discharge lag was calculated as:
+
+$$
+T_{lag} = t_{Qpeak} - t_c
+$$
+
+The resulting lag was approximately 125.14 hours.
+
+The peak-to-peak lag, calculated separately from the time of maximum hourly precipitation to the observed discharge peak, was 184.75 hours under the event-analysis timestamp convention.
+
+The centroid-to-peak lag was used as the reference timescale for the synthetic routing model.
+
+```{r}
+#| label: fig-discharge
+#| fig-cap: "Observed 15-minute discharge hydrograph showing the rainfall centroid, maximum observed discharge, centroid-to-peak lag, and post-rainfall recession window."
+#| out-width: "100%"
+
+knitr::include_graphics(
+  "figures/Figure_02_Observed_Discharge.png"
+)
+```
+
+The hydrograph demonstrates a multi-peaked discharge response rather than a single isolated peak. This reflects the prolonged and temporally variable precipitation associated with the selected event.
+
+The original 15-minute peak discharge was 83.53 m³/s, whereas the maximum hourly mean discharge used in the animation was 83.39 m³/s. The difference reflects temporal aggregation.
+
+## Baseflow separation and runoff volume
+
+A straight-line baseflow separation method was applied across the hydrological analysis window to estimate direct storm runoff.
+
+Observed discharge volume was calculated through trapezoidal integration of the original discharge observations:
+
+$$
+V_Q =
+\sum_{i=1}^{n-1}
+\frac{Q_i+Q_{i+1}}{2}
+\Delta t_i
+$$
+
+where discharge is expressed in m³/s and the time interval is expressed in seconds.
+
+Direct runoff was estimated by integrating the nonnegative difference between observed discharge and the estimated baseflow.
+
+The total precipitation volume was calculated from storm precipitation depth and watershed area:
+
+$$
+V_P = \frac{P_{total}}{1000}A
+$$
+
+where $P_{total}$ is expressed in millimeters and $A$ is expressed in square meters.
+
+The event runoff coefficient was calculated as:
+
+$$
+C_r = \frac{V_{direct}}{V_P}
+$$
+
+```{r}
+#| label: tbl-volumes
+#| tbl-cap: "Hydrological event volumes and runoff coefficient."
+
+volume_table <- tibble(
+  Metric = c(
+    "Total precipitation volume",
+    "Integrated observed discharge volume",
+    "Estimated direct runoff volume",
+    "Estimated baseflow volume",
+    "Direct runoff depth",
+    "Storm runoff coefficient"
+  ),
+  Value = c(
+    paste(
+      round(get_number("total_precipitation_volume") / 1e6, 2),
+      "million m³"
+    ),
+    paste(
+      round(get_number("total_observed_discharge_volume") / 1e6, 2),
+      "million m³"
+    ),
+    paste(
+      round(get_number("direct_runoff_volume") / 1e6, 2),
+      "million m³"
+    ),
+    paste(
+      round(get_number("estimated_baseflow_volume") / 1e6, 2),
+      "million m³"
+    ),
+    paste(fmt("direct_runoff_depth"), "mm"),
+    paste0(fmt("runoff_percent"), "%")
+  )
+)
+
+kable(volume_table)
+```
+
+The estimated runoff coefficient of 37.59% indicates that approximately 37.59% of the estimated precipitation volume was represented by direct storm runoff within the selected analysis window.
+
+# Effective precipitation
+
+Effective precipitation represents the portion of precipitation treated as contributing to direct storm runoff in the simplified model.
+
+A constant basin-wide runoff coefficient was applied to each hourly precipitation value:
+
+$$
+P_e(t) = C_r P(t)
+$$
+
+where:
+
+- $P_e(t)$ is hourly effective precipitation in millimeters.
+- $C_r$ is the dimensionless storm runoff coefficient.
+- $P(t)$ is hourly total precipitation in millimeters.
+
+```{r}
+#| label: effective-precipitation-check
+
+runoff_coefficient <- get_number("runoff_coefficient")
+
+calculated_effective <- event$precip_mm *
+  runoff_coefficient
+
+stopifnot(
+  all(
+    abs(
+      calculated_effective -
+        event$effective_precip_mm
+    ) < 1e-8
+  )
+)
+
+effective_table <- tibble(
+  Metric = c(
+    "Total precipitation",
+    "Total effective precipitation",
+    "Remaining precipitation",
+    "Maximum hourly precipitation",
+    "Maximum hourly effective precipitation"
+  ),
+  Value = c(
+    paste(round(sum(event$precip_mm), 2), "mm"),
+    paste(round(sum(calculated_effective), 2), "mm"),
+    paste(
+      round(
+        sum(event$precip_mm - calculated_effective),
+        2
+      ),
+      "mm"
+    ),
+    paste(round(max(event$precip_mm), 2), "mm"),
+    paste(round(max(calculated_effective), 2), "mm")
+  )
+)
+
+kable(effective_table)
+```
+
+The selected event produced 250.9 mm of total precipitation and approximately 94.33 mm of effective precipitation.
+
+Maximum hourly precipitation was 7.30 mm, occurring during the January 18, 2010, 16:00–17:00 UTC accumulation interval. The corresponding maximum effective precipitation was approximately 2.74 mm.
+
+```{r}
+#| label: fig-precipitation
+#| fig-cap: "Hourly total and calculated effective precipitation. The purple dotted line identifies the rainfall centroid, and the amber marker identifies maximum hourly precipitation."
+#| out-width: "100%"
+
+knitr::include_graphics(
+  "figures/Figure_03_Hourly_Precipitation.png"
+)
+```
+
+Effective precipitation was calculated rather than independently observed. Its integrated volume agrees with estimated direct runoff because the runoff coefficient was derived from that same runoff volume. This agreement is therefore a mathematical consistency check rather than independent model validation.
+
+# Synthetic storm pulse routing
+
+## Effective travel-time coefficient
+
+The routing model uses reach length to assign an effective travel time to each stream reach.
+
+$$
+\tau_r = \alpha L_r
+$$
+
+where:
+
+- $\tau_r$ is the effective travel time through reach $r$, in hours.
+- $\alpha$ is the effective travel-time coefficient, in hours per meter.
+- $L_r$ is reach length, in meters.
+
+The longest directed network path was approximately 51.01 km.
+
+For this project, the effective travel-time coefficient was selected by dividing the observed rainfall centroid-to-peak discharge lag by the longest network path:
+
+$$
+\alpha = \frac{T_{lag}}{L_{max}}
+$$
+
+```{r}
+#| label: routing-coefficient
+
+alpha <- get_number("alpha_hr_per_m")
+
+longest_path_m <- get_number(
+  "longest_network_path"
+) * 1000
+
+maximum_delay <- alpha * longest_path_m
+
+stopifnot(
+  abs(
+    maximum_delay -
+      get_number("maximum_cumulative_time")
+  ) < 1e-6
+)
+
+routing_table <- tibble(
+  Parameter = c(
+    "Longest directed network path",
+    "Effective travel-time coefficient",
+    "Effective travel-time coefficient",
+    "Minimum individual reach travel time",
+    "Maximum individual reach travel time",
+    "Maximum cumulative travel time"
+  ),
+  Value = c(
+    paste(fmt("longest_network_path"), "km"),
+    paste(fmt("alpha_hr_per_m", 9), "h/m"),
+    paste(fmt("alpha_hr_per_km", 6), "h/km"),
+    paste(fmt("minimum_reach_travel_time", 6), "h"),
+    paste(fmt("maximum_reach_travel_time", 4), "h"),
+    paste(fmt("maximum_cumulative_time"), "h")
+  )
+)
+
+kable(routing_table)
+```
+
+The resulting effective travel-time coefficient was approximately 0.002452925 hours per meter.
+
+This coefficient is an assumed visualization parameter informed by the observed event timescale. It is not a measured physical velocity.
+
+## Cumulative travel time
+
+The network was processed in directed upstream-to-downstream order.
+
+For headwater reaches without incoming upstream reaches, cumulative travel time was equal to the individual reach travel time:
+
+$$
+T_r = \tau_r
+$$
+
+For downstream reaches receiving one or more upstream reaches, cumulative travel time was calculated using:
+
+$$
+T_r =
+\max_{u \in U(r)}(T_u) + \tau_r
+$$
+
+where $U(r)$ represents the upstream reaches entering reach $r$.
+
+At a stream junction, the maximum upstream cumulative travel time was retained before adding the travel time of the downstream reach.
+
+This rule represents the arrival timing associated with the slowest upstream branch. It does not calculate the sum of upstream discharges.
+
+## Translation of the storm signal
+
+At each hourly display time, the effective-precipitation signal was shifted according to the cumulative travel time assigned to each reach:
+
+$$
+t_{source,r} = t_{display} - T_r
+$$
+
+The displayed pulse value was then calculated as:
+
+$$
+I_r(t) = P_e(t-T_r)
+$$
+
+Fractional travel times were retained rather than rounded to whole hours. Linear interpolation was used to obtain effective-precipitation values at fractional source times.
+
+The same basin-wide effective-precipitation signal was applied throughout the network. No independently distributed subbasin rainfall inputs were used.
+
+Reaches were represented using Strahler-based line widths and a separate pulse-intensity color scale. Reaches without an active synthetic pulse were displayed in a muted color.
+
+The model does not estimate physical water velocity, channel depth, or reach-scale discharge.
+
+# Results
+
+## Summary of storm response
+
+```{r}
+#| label: tbl-results
+#| tbl-cap: "Principal hydrological and synthetic routing results."
+
+results_table <- tibble(
+  Metric = c(
+    "Storm duration",
+    "Total precipitation",
+    "Maximum hourly precipitation",
+    "Total effective precipitation",
+    "Maximum effective precipitation",
+    "Rainfall centroid (UTC)",
+    "Observed discharge peak (UTC)",
+    "Peak observed discharge",
+    "Peak hourly mean discharge",
+    "Centroid-to-peak lag",
+    "Peak-to-peak lag",
+    "Storm runoff coefficient",
+    "Total observed discharge volume",
+    "Estimated direct runoff volume",
+    "Maximum cumulative routing delay"
+  ),
+  Value = c(
+    paste(fmt("storm_duration", 0), "h"),
+    paste(fmt("total_precipitation_mm", 1), "mm"),
+    paste(fmt("maximum_hourly_precipitation"), "mm"),
+    paste(fmt("total_effective_precipitation"), "mm"),
+    paste(fmt("maximum_effective_precipitation"), "mm"),
+    get_metric("rainfall_centroid"),
+    get_metric("peak_observed_discharge_time"),
+    paste(fmt("peak_observed_discharge_m3s"), "m³/s"),
+    paste(fmt("peak_hourly_mean_discharge"), "m³/s"),
+    paste(fmt("centroid_to_peak_lag"), "h"),
+    paste(fmt("peak_to_peak_lag"), "h"),
+    paste0(fmt("runoff_percent"), "%"),
+    paste(
+      round(get_number("total_observed_discharge_volume") / 1e6, 2),
+      "million m³"
+    ),
+    paste(
+      round(get_number("direct_runoff_volume") / 1e6, 2),
+      "million m³"
+    ),
+    paste(fmt("maximum_cumulative_time"), "h")
+  )
+)
+
+kable(results_table)
+```
+
+The selected storm exhibited a prolonged discharge response, with the maximum observed discharge occurring near the end of the precipitation event.
+
+The multiple discharge peaks and long centroid-to-peak lag illustrate the temporal complexity of the watershed response. Antecedent moisture conditions and watershed storage may have contributed to this behavior, although these mechanisms were not independently measured in this project.
+
+The maximum cumulative routing delay was approximately 125.14 hours by construction because the routing coefficient was selected using the observed centroid-to-peak lag.
+
+## First-order stream pulse decline
+
+The synthetic network contains 1,369 first-order reaches, representing 50.02% of the total network reach count.
+
+The final decline of the routed pulse within first-order reaches was evaluated by calculating mean pulse intensity, the percentage of active reaches, and the percentage of previously active reaches that had returned to inactivity.
+
+Mean pulse intensity was calculated across all first-order reaches, including inactive reaches:
+
+$$
+\overline{I}_1(t) =
+\frac{1}{N_1}
+\sum_{r=1}^{N_1} I_r(t)
+$$
+
+The percentage of active first-order reaches was calculated as:
+
+$$
+A_1(t) =
+100 \frac{N_{active,1}(t)}{N_1}
+$$
+
+Between simulation hours 219 and 225, mean first-order pulse intensity decreased from approximately 0.888 mm to 0.044 mm.
+
+This represents a decline of approximately 95.05%, even though all 1,369 first-order reaches remained active during this interval.
+
+The subsequent transition to final inactivity occurred between simulation hours 225 and 230.
+
+```{r}
+#| label: tbl-first-order
+#| tbl-cap: "Final transition of first-order reaches to synthetic pulse inactivity on January 26, 2010."
+
+decline_table <- order1 %>%
+  filter(display_hour >= 225, display_hour <= 230) %>%
+  transmute(
+    `Simulation hour` = display_hour,
+    `Active reaches` = active_reaches,
+    `Active (%)` = round(active_percent, 2),
+    `Returned inactive (%)` =
+      round(returned_inactive_percent, 2),
+    `Mean pulse (mm)` =
+      round(mean_pulse_mm, 6)
+  )
+
+kable(decline_table)
+```
+
+```{r}
+#| label: fig-first-order
+#| fig-cap: "Quantification of first-order stream pulse decline and transition to final inactivity. Mean pulse intensity declines before the percentage of active reaches decreases."
+#| out-width: "100%"
+
+knitr::include_graphics(
+  "figures/Figure_04_First_Order_Pulse_Decline.png"
+)
+```
+
+At simulation hour 226, approximately 76.63% of first-order reaches had returned to inactivity. By hour 227, approximately 97.01% had returned to inactivity.
+
+All first-order reaches were inactive by simulation hour 230, corresponding to January 26, 2010, at 14:00 UTC.
+
+These results quantify the gradual darkening of the first-order streams visible in the animation.
+
+The decline represents the passage and eventual absence of the translated effective-precipitation signal. It does not represent measured physical streamflow attenuation or channel drying.
+
+# Synchronized storm animation
+
+The final animation combines three synchronized panels:
+
+1. A spatial representation of the routed storm pulse through the synthetic stream network.
+2. An observed-only discharge hydrograph with a moving time cursor, rainfall centroid, peak discharge, and lag annotation.
+3. An hourly precipitation hyetograph with total and effective precipitation and a synchronized time cursor.
+
+All panels use a common hourly simulation timeline.
+
+The animation contains 424 frames, displayed at 10 frames per second, resulting in a total playback duration of 42.4 seconds.
+
+The original hydrological observation window contains 297 hourly records. An additional 127 display frames were included to allow the delayed synthetic pulse to progress through the network.
+
+The extended period is visually distinguished from the observation window. No observed discharge or precipitation values were fabricated for this additional period.
+
+## Final animation
+
+```{r}
+#| label: fig-animation
+#| fig-cap: "Synchronized synthetic storm pulse animation for the January 2010 Noyo River precipitation event."
+#| out-width: "100%"
+#| echo: false
+
+knitr::include_graphics(
+  "outputs/Noyo_Storm_Animation.gif"
+)
+```
+
+[Open the high-resolution MP4 animation](outputs/Noyo_Storm_Animation.mp4)
+
+## Static animation fallback
+
+```{r}
+#| label: fig-animation-static
+#| fig-cap: "Representative static frame from the synchronized storm pulse animation."
+#| out-width: "100%"
+
+knitr::include_graphics(
+  "figures/Noyo_Storm_Animation_Static.png"
+)
+```
+
+# Assumptions and limitations
+
+## Spatial precipitation representation
+
+Historical precipitation was obtained at the discharge-gage location and treated as a proxy for basin-average precipitation.
+
+Spatial variability in rainfall across the watershed was not explicitly represented. Consequently, estimated precipitation volume and runoff coefficients are subject to uncertainty associated with this assumption.
+
+## Constant runoff coefficient
+
+A single event-specific runoff coefficient was applied uniformly across the watershed and throughout the storm.
+
+The model does not independently represent temporal changes in infiltration, soil moisture, evapotranspiration, or other hydrological losses.
+
+The remaining precipitation fraction should not be interpreted as a direct measurement of infiltration.
+
+## Baseflow separation
+
+Straight-line baseflow separation provides a simplified estimate of direct storm runoff.
+
+The calculated direct runoff volume depends on the selected analysis window and the assumed baseflow separation method.
+
+## Synthetic network representation
+
+The stream network was derived from a high-resolution DEM using a geomorphically calibrated flow accumulation threshold.
+
+Although the network was checked for geometry, direction, connectivity, and outlet alignment, extracted channels are not equivalent to a field-surveyed inventory of active streams.
+
+## Effective travel time
+
+The travel-time coefficient was selected using the observed rainfall centroid-to-peak discharge lag and the longest directed network path.
+
+This establishes a consistent visualization timescale but does not independently validate physical travel times.
+
+Reach slopes were documented but were not used to determine travel time.
+
+## Routing assumptions
+
+The maximum-upstream cumulative travel-time rule is a simplified arrival-time visualization method.
+
+The model translates a common effective-precipitation signal without summing upstream discharge, solving hydraulic equations, or explicitly simulating water storage and attenuation.
+
+Linear interpolation provides fractional-hour signal values but does not increase the temporal resolution of the original observations.
+
+## Interpretation of inactivity
+
+A reach returning to inactivity indicates that its translated effective-precipitation signal has returned to zero.
+
+This does not establish that the corresponding physical stream has stopped flowing.
+
+## Model scope
+
+The final product is a one-dimensional synthetic storm pulse visualization.
+
+It does not estimate:
+
+- Physical water velocity.
+- Reach-scale discharge.
+- Channel water depth.
+- Flood extent or inundation.
+- Hydraulic flow accumulation.
+- An independently predicted outlet hydrograph.
+
+The discharge hydrograph presented in this project is observed-only.
+
+# Conclusion
+
+This project integrated high-resolution GIS-derived stream network characteristics with historical precipitation and observed discharge data to visualize the hydrological response of the Noyo River watershed during a major January 2010 precipitation event.
+
+The selected storm produced 250.9 mm of precipitation, an estimated direct runoff volume of 25.76 million m³, and a peak observed discharge of 83.53 m³/s.
+
+The estimated storm runoff coefficient was 37.59%, and the rainfall centroid-to-peak discharge lag was approximately 125.14 hours.
+
+A verified network of 2,737 directed reaches was used to implement a length-based synthetic routing model. The resulting animation illustrates the progression of a common effective-precipitation signal from headwater reaches toward the discharge-gage outlet.
+
+Additional analysis quantified a 95.05% decline in mean first-order pulse intensity between simulation hours 219 and 225, followed by complete first-order pulse inactivity by hour 230.
+
+The project demonstrates how spatial network structure, historical hydrological observations, and transparent modeling assumptions can be integrated into a reproducible scientific visualization.
+
+Although the model does not simulate physical streamflow or flood inundation, it provides a framework for communicating storm response timing and exploring the relationship between watershed network organization and hydrological signals.
+
+# Reproducibility
+
+The scientific analysis, routing calculations, figures, and animation were developed using R scripts executed in RStudio.
+
+Spatial network preparation was conducted in ArcGIS Pro.
+
+The report reads the verified event data, spatial network, first-order response statistics, and scientific metrics using relative file paths.
+
+The four scientific figures were generated in R using Script 15 and incorporated into this report as high-resolution PNG files.
+
+The project includes the analysis scripts, spatial data, event data, scientific outputs, and documentation required to reproduce the workflow.
+
+## Complete scientific metrics
+
+The following expandable table contains the complete set of 91 verified project metrics.
+
+::: {.callout-note collapse="true"}
+## Complete project metrics
+
+
+```{r}
+#| echo: false
+
+kable(
+  metrics,
+  col.names = c(
+    "Category",
+    "Metric",
+    "Value",
+    "Unit",
+    "Description"
+  )
+)
+```
+
+:::
+
+## R session information
+
+```{r}
+#| label: session-information
+
+sessionInfo()
+```
+
+# Data sources and references {.unnumbered}
+
+Dunne, T., & Leopold, L. B. (1978). *Water in environmental planning*. W. H. Freeman.
+
+Esri. *ArcGIS Pro documentation: Hydrology toolset*. https://pro.arcgis.com/
+
+Open-Meteo. *Historical Weather API*. https://open-meteo.com/en/docs/historical-weather-api
+
+OpenTopography. *High-resolution topography data and processing services*. https://opentopography.org/
+
+U.S. Geological Survey. *National Water Information System: USGS streamgage 11468500, Noyo River near Fort Bragg, California*. https://waterdata.usgs.gov/
+
+Quarto. *Scientific and technical publishing system*. https://quarto.org/
+
+---
+
+**Emelyn Balbuena**
+
+GEOG 576 | Graduate Advanced Hydrology GIS Project
+
+Department of Geography
+
+San Diego State University
+
+Fall 2026

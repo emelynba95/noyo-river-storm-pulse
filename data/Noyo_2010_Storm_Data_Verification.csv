@@ -1,0 +1,2 @@
+event_id,precipitation_rank,storm_start,storm_end,analysis_start,analysis_end,analysis_duration_hours,discharge_observations,precipitation_observations,largest_discharge_gap_minutes,gaps_over_30_minutes,calculated_precip_in,previous_precip_in,calculated_peak_q_cfs,previous_peak_q_cfs,previous_lag_hours,previous_runoff_percent,precipitation_matches,peak_discharge_matches
+1226,5,2010-01-17T01:00:00Z,2010-01-26T09:00:00Z,2010-01-17T00:00:00Z,2010-01-29T09:00:00Z,297,1189,297,15,0,9.877952755905513,9.877952755905511,2950,2950,125.13521323237154,37.594804066460945,TRUE,TRUE

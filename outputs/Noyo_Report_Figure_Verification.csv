@@ -1,0 +1,5 @@
+figure,file_size_mb,resolution_dpi,file_exists
+Figure_01_Stream_Network.png,0.798063,300,TRUE
+Figure_02_Observed_Discharge.png,0.286436,300,TRUE
+Figure_03_Hourly_Precipitation.png,0.189938,300,TRUE
+Figure_04_First_Order_Pulse_Decline.png,0.349829,300,TRUE

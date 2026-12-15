@@ -1,0 +1,2 @@
+rank,event_id,start_event,end_event,analysis_start,analysis_end,duration_hours,total_precip_in,peak_precip_in,peak_precip_time,rainfall_centroid,peak_q_cfs,peak_q_time,lag_hours,runoff_ratio,runoff_percent,full_window_covered,gaps_over_30_min,recession_truncated
+5,1226,2010-01-17T01:00:00Z,2010-01-26T09:00:00Z,2010-01-17T00:00:00Z,2010-01-29T09:00:00Z,225,9.877952755905511,0.2874015748031496,2010-01-18T17:00:00Z,2010-01-21T04:36:53Z,2950,2010-01-26T09:45:00Z,125.13521323237154,0.37594804066460946,37.594804066460945,TRUE,0,FALSE

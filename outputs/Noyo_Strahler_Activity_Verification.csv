@@ -1,0 +1,2 @@
+total_stream_reaches,total_stream_orders,total_animation_hours,expected_hourly_order_records,actual_hourly_order_records,order1_hourly_records,incorrect_hourly_reach_counts,activity_count_errors,percentage_errors,classification_errors,final_active_reaches
+2737,6,424,2544,2544,424,0,0,0,0,0

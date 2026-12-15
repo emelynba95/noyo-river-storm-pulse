@@ -1,0 +1,92 @@
+category,metric,value,unit,description
+Study area,watershed_name,Noyo River,,Watershed upstream of USGS gage
+Study area,usgs_gage,11468500,,USGS discharge monitoring station
+Study area,watershed_area_m2,273052007,m2,GIS-delineated watershed area
+Study area,watershed_area_km2,273.052007,km2,GIS-delineated watershed area
+Study area,coordinate_reference_system,NAD83 / UTM Zone 10N,EPSG:26910,Projected coordinate system
+Study area,dem_resolution,1,m,DEM cell resolution
+Storm,event_id,1226,,Selected historical event identifier
+Storm,precipitation_rank,5,,Rank by total precipitation
+Storm,historical_event_count,2134,events,Historical event analysis
+Storm,rainfall_start,2010-01-17 00:00:00,UTC,Beginning of first wet hourly interval
+Storm,rainfall_end,2010-01-26 09:00:00,UTC,End of final wet hourly interval
+Storm,storm_duration,225,hours,Duration including intervening dry hours
+Storm,analysis_start,2010-01-17 00:00:00,UTC,Beginning of discharge integration
+Storm,analysis_end,2010-01-29 09:00:00,UTC,End of recession analysis
+Storm,analysis_duration,297,hours,Complete storm and recession window
+Storm,dry_event_separation,12,hours,Historical storm separation rule
+Storm,discharge_observations,1189,records,Original 15-minute discharge observations
+Storm,hourly_records,297,records,Synchronized hourly observations
+Storm,missing_hourly_precipitation,0,records,Missing hourly precipitation
+Storm,missing_hourly_discharge,0,records,Missing hourly discharge
+Storm,discharge_gaps_over_30_min,0,gaps,Discharge coverage verification
+Storm,recession_truncated,FALSE,,Recession completeness
+Precipitation,total_precipitation_mm,250.9,mm,Total point precipitation used as basin proxy
+Precipitation,total_precipitation_in,9.87795275590551,in,Converted total precipitation
+Precipitation,maximum_hourly_precipitation,7.3,mm,Maximum one-hour precipitation depth
+Precipitation,peak_precipitation_interval_start,2010-01-18 16:00:00,UTC,Beginning of maximum rainfall interval
+Precipitation,peak_precipitation_interval_end,2010-01-18 17:00:00,UTC,Original rainfall timestamp convention
+Precipitation,rainfall_centroid,2010-01-21 04:36:53,UTC,Precipitation-weighted centroid
+Precipitation,total_precipitation_volume,68508748.5563,m3,Point precipitation depth multiplied by basin area
+Effective precipitation,runoff_coefficient,0.375948040664609,dimensionless,Original direct runoff to rainfall volume ratio
+Effective precipitation,runoff_percent,37.5948040664609,%,Runoff coefficient expressed as percentage
+Effective precipitation,total_effective_precipitation,94.3253634027505,mm,Precipitation multiplied by runoff coefficient
+Effective precipitation,total_remaining_precipitation,156.574636597249,mm,Precipitation minus effective precipitation
+Effective precipitation,maximum_effective_precipitation,2.74442069685165,mm,Maximum hourly effective precipitation
+Effective precipitation,maximum_effective_interval_start,2010-01-18 16:00:00,UTC,Beginning of maximum effective rainfall interval
+Effective precipitation,maximum_effective_interval_end,2010-01-18 17:00:00,UTC,End of maximum effective rainfall interval
+Effective precipitation,effective_runoff_volume,25755729.7881254,m3,Calculated effective precipitation volume
+Discharge,peak_observed_discharge_cfs,2950,cfs,Original 15-minute observed peak
+Discharge,peak_observed_discharge_m3s,83.5346974464,m3/s,Converted original observed peak
+Discharge,peak_observed_discharge_time,2010-01-26 09:45:00,UTC,Original 15-minute peak timestamp
+Discharge,peak_hourly_mean_discharge,83.39311321344,m3/s,Maximum synchronized hourly mean discharge
+Discharge,peak_hourly_discharge_interval_start,2010-01-26 10:00:00,UTC,Beginning of peak hourly discharge interval
+Discharge,centroid_to_peak_lag,125.135277777778,hours,Rainfall centroid to original discharge peak
+Discharge,peak_to_peak_lag,184.75,hours,Rainfall interval-end peak to discharge peak
+Discharge,total_observed_discharge_volume,35701296.8561538,m3,Trapezoidal integration of observed discharge
+Discharge,total_observed_discharge_depth,130.749073220157,mm,Total discharge volume divided by basin area
+Discharge,direct_runoff_volume,25755729.7881254,m3,Original straight-line baseflow separation
+Discharge,direct_runoff_depth,94.3253634027505,mm,Direct runoff volume divided by basin area
+Discharge,estimated_baseflow_volume,9945567.06802843,m3,Total observed discharge minus direct runoff
+Discharge,direct_runoff_fraction_of_discharge,0.721422806905287,dimensionless,Direct runoff divided by total discharge volume
+Network,total_reaches,2737,reaches,Corrected directed stream network
+Network,total_nodes,2738,nodes,Unique network nodes
+Network,minimum_strahler_order,1,,Minimum Strahler order
+Network,maximum_strahler_order,6,,Maximum Strahler order
+Network,total_network_length,798.120710335258,km,Sum of corrected reach lengths
+Network,minimum_reach_length,0.99999999627471,m,Shortest network reach
+Network,maximum_reach_length,1718.91291374332,m,Longest individual reach
+Network,mean_reach_length,291.604205456799,m,Arithmetic mean reach length
+Network,minimum_slope,0,%,Minimum endpoint-derived slope
+Network,maximum_slope,64.675730339743,%,Maximum endpoint-derived slope
+Network,mean_slope,14.7074887966176,%,Unweighted arithmetic mean reach slope
+Network,flat_reaches,20,reaches,Zero-slope reaches retained
+Network,negative_slopes,0,reaches,Negative-slope quality check
+Network,drainage_density,2.92296225581399,km/km2,Extracted network length divided by basin area
+Network,headwater_reaches,1369,reaches,Reaches without incoming upstream reaches
+Network,outlet_reaches,1,reaches,Number of terminal outlet reaches
+Network,outlet_reach_id,1481,,Corrected reach ending at snapped gage
+Routing,longest_network_path,51.01468430991,km,Longest connected headwater-to-outlet path
+Routing,alpha_hr_per_m,0.0024529253669823,hours/m,Synthetic length-based routing coefficient
+Routing,alpha_hr_per_km,2.4529253669823,hours/km,Synthetic routing coefficient in hours per km
+Routing,minimum_reach_travel_time,0.00245292535784444,hours,Minimum synthetic individual reach delay
+Routing,maximum_reach_travel_time,4.21636508975443,hours,Maximum synthetic individual reach delay
+Routing,minimum_cumulative_time,0.00367938805504237,hours,Minimum cumulative synthetic delay
+Routing,maximum_cumulative_time,125.135213232372,hours,Maximum cumulative synthetic delay
+First-order response,first_order_reaches,1369,reaches,Total Strahler order 1 reaches
+First-order response,first_order_percent_network,50.018268176836,%,First-order fraction of network reach count
+First-order response,mean_pulse_hour219,0.887841087891144,mm,Mean first-order routed pulse at hour 219
+First-order response,mean_pulse_hour225,0.0439825346359464,mm,Mean first-order routed pulse at hour 225
+First-order response,mean_pulse_decline_percent,95.0461253442982,%,Mean pulse decline from hour 219 to 225
+First-order response,inactive_percent_hour226,76.6252739225712,%,Previously active reaches now inactive
+First-order response,inactive_percent_hour227,97.0051132213294,%,Previously active reaches now inactive
+First-order response,final_active_hour,229,hours,Last hour with any active first-order reach
+First-order response,final_inactive_hour,230,hours,First hour of sustained complete inactivity
+First-order response,final_inactive_time,2010-01-26 14:00:00,UTC,Time of complete final first-order inactivity
+First-order response,final_transition_duration,5,hours,Transition from all active to all inactive
+Animation,total_frames,424,frames,Final synchronized animation
+Animation,frames_per_second,10,fps,Animation playback rate
+Animation,duration,42.4,seconds,Animation playback duration
+Animation,observed_frames,297,frames,Frames containing event observations
+Animation,extended_frames,127,frames,Extended synthetic routing without observations
+Animation,final_display_time,2010-02-03 15:00:00,UTC,Final animation timestamp

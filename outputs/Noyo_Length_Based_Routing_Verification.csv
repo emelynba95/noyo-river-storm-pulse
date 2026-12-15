@@ -1,0 +1,2 @@
+total_reaches,routed_reaches,unresolved_reaches,outlet_reach_id,outlet_reach_length_m,outlet_distance_m,total_stream_length_km,maximum_network_distance_km,mean_midpoint_distance_km,minimum_routing_coefficient,maximum_routing_coefficient,routing_iterations,connection_errors,sequence_errors,hourly_storm_records,verification_passed
+2737,2737,0,1481,62.41421356039746,0,798.1207103352584,51.014684309909995,30.032085875646683,6.11727921133808e-4,0.9949449057628097,197,0,0,297,TRUE

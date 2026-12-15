@@ -1,0 +1,29 @@
+{
+  "title": "Storm Pulse Through a Synthetic Stream Network: Noyo River Watershed, California",
+  "creators": [
+    {
+      "name": "Balbuena, Emelyn",
+      "affiliation": "San Diego State University, Department of Geography"
+    }
+  ],
+  "description": "This undergraduate research project investigates synthetic storm pulse propagation through the Noyo River watershed in Mendocino County, California. The reproducible workflow integrates GIS-derived stream networks, historical discharge observations, hourly precipitation, effective precipitation estimation, and length-based temporal routing. The analysis examines a January 2010 storm event across 2,737 stream reaches and six Strahler stream orders. The repository includes R scripts, hydrological datasets, spatial data, scientific figures, a Quarto research report, animated visualizations, metadata, and verification results. The modeled pulse represents lagged effective precipitation rather than physically simulated reach discharge. This research was developed as a GEOG 576 undergraduate project and has not undergone journal peer review. Original software is licensed under MIT. Original research content is licensed under CC BY 4.0, subject to third-party data rights. See LICENSE, LICENSE-CONTENT.md, and DATA_SOURCES.md for component-specific licensing.",
+  "upload_type": "software",
+  "access_right": "open",
+  "license": "MIT",
+  "keywords": [
+    "GIS",
+    "Hydrology",
+    "Watershed Science",
+    "Noyo River",
+    "Storm Pulse",
+    "Stream Network",
+    "Effective Precipitation",
+    "Strahler Stream Order",
+    "Temporal Routing",
+    "Spatial Modeling",
+    "Reproducible Research",
+    "R",
+    "ArcGIS Pro",
+    "California"
+  ]
+}
